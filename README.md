@@ -1,6 +1,6 @@
 # X Articles to Kindle
 
-Daily batch: bookmark X Articles on your phone. Once a day on desktop, make one EPUB and send it to Kindle.
+Send X Articles to your Kindle. Bookmark them on your phone, then turn them into EPUB files on your computer: one file per article.
 
 ## Install (Chrome, once)
 1. Download this repo. The extension is in `extension/`.
@@ -10,14 +10,14 @@ Daily batch: bookmark X Articles on your phone. Once a day on desktop, make one 
 
 Firefox: open `about:debugging` → This Firefox → Load Temporary Add-on → pick `manifest.json`. (Temporary: it is removed when Firefox restarts.)
 
-## Daily use
+## Use
 1. Phone: bookmark any X Article you want to read.
-2. Desktop: click the extension icon → **Open daily batch**.
+2. Desktop: click the extension icon → **Open**.
 3. Click **1. Find new articles**. It opens your bookmarks (X now shows them under History → Bookmarks) and scrolls. Do not touch that tab.
-4. Untick any you do not want. Click **2. Make EPUB**. It opens each article for a few seconds, one at a time.
-5. A file `x-articles-YYYY-MM-DD.epub` downloads. Drag it to https://www.amazon.com/sendtokindle (or the Send to Kindle app).
+4. Untick any you do not want. Click **2. Make EPUBs**. It opens each article for a few seconds, one at a time.
+5. One EPUB per article downloads, named after the article title. Drag them to https://www.amazon.com/sendtokindle (or the Send to Kindle app).
 
-Articles that went into an EPUB are remembered and skipped next time. Failed ones are retried next time.
+Articles that were downloaded are remembered and skipped next time. Failed ones are retried next time.
 
 ## Safety
 - Runs only when you click. One article at a time, 8+ seconds apart.

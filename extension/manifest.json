@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "X Articles to Kindle",
   "version": "0.1.0",
-  "description": "Turn your bookmarked X Articles into one daily EPUB for Kindle.",
-  "permissions": ["storage", "scripting"],
+  "description": "Turn your bookmarked X Articles into EPUB files for Kindle, one per article.",
+  "permissions": ["storage", "scripting", "downloads"],
   "host_permissions": ["https://x.com/*", "https://pbs.twimg.com/*"],
   "action": { "default_popup": "popup.html", "default_title": "X Articles to Kindle" },
   "browser_specific_settings": { "gecko": { "id": "x-articles-to-kindle@local", "strict_min_version": "115.0" } }

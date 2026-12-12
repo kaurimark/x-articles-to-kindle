@@ -37,9 +37,10 @@ w.pageExtractArticle().then(async (art) => {
   console.log('title:', art.title, '| author:', art.author, '| cover:', art.cover);
   const jpg = fs.readFileSync('./tiny.jpg');
   const fetched = [];
-  const bytes = await EPUB.build({ bookTitle: 'X Articles 2026-12-12', date: '2026-12-12', uuid: '0b7c6c2e-6a8b-4b8e-9c55-3e2a1f0d9a11',
-    articles: [art, { ...art, title: 'Second <one>' }],
+  const bytes = await EPUB.build({ date: '2026-12-12', uuid: '0b7c6c2e-6a8b-4b8e-9c55-3e2a1f0d9a11',
+    article: art,
     fetchImage: async (u) => { fetched.push(u); return (u.includes('PIC1') || u.includes('V1')) ? new Uint8Array(jpg) : null; } });
   fs.writeFileSync('./out.epub', bytes);
+  console.log('file name:', EPUB.fileName(art.title));
   console.log('fetched:', fetched);
 });

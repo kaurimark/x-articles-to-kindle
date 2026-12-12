@@ -1,4 +1,4 @@
-// Daily batch page. Everything runs only when you click a button.
+// Main page. Everything runs only when you click a button.
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (msg) => { $('log').textContent += `${new Date().toLocaleTimeString()}  ${msg}\n`; $('log').scrollTop = 1e9; };
@@ -71,44 +71,42 @@ $('build').onclick = async () => {
   if (!todo.length) return log('Nothing selected.');
   $('scan').disabled = $('build').disabled = true;
 
-  const articles = [], okIds = [];
+  let ok = 0;
   try {
     for (let i = 0; i < todo.length; i++) {
       const it = todo[i];
       log(`(${i + 1}/${todo.length}) ${it.title}`);
-      const res = await runInTab(it.url, pageExtractArticle).catch((e) => ({ error: String(e) }));
-      if (!res || res.error) log('  skipped: ' + (res?.error || 'no result'));
-      else { articles.push(res); okIds.push(it.id); }
+      const art = await runInTab(it.url, pageExtractArticle).catch((e) => ({ error: String(e) }));
+      if (!art || art.error) log('  skipped: ' + (art?.error || 'no result'));
+      else try {
+        const bytes = await EPUB.build({
+          article: art,
+          date: new Date().toISOString().slice(0, 10),
+          uuid: crypto.randomUUID(),
+          fetchImage: async (url) => {
+            const r = await fetch(url, { credentials: 'omit' });
+            return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+          },
+        });
+        const name = EPUB.fileName(art.title);
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/epub+zip' }));
+        await chrome.downloads.download({ url, filename: name, conflictAction: 'uniquify' });
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        log(`  downloaded ${name} (${(bytes.length / 1e6).toFixed(1)} MB)`);
+        const done = await getDone();
+        done[it.id] = new Date().toISOString().slice(0, 10);
+        await chrome.storage.local.set({ done });
+        found = found.filter((f) => f.id !== it.id);
+        const cb = $('list').querySelector(`input[value="${it.id}"]`);
+        if (cb) { cb.parentElement.className = 'done'; cb.disabled = true; cb.checked = false; }
+        ok++;
+      } catch (e) {
+        log('  failed to save: ' + e);
+      }
       if (i < todo.length - 1) await sleep(delay + Math.random() * 3000); // be gentle with X
     }
     await backToApp();
-    if (!articles.length) return log('No articles extracted. Nothing downloaded.');
-
-    const date = new Date().toISOString().slice(0, 10);
-    log('Building EPUB…');
-    const bytes = await EPUB.build({
-      bookTitle: `X Articles ${date}`,
-      date,
-      uuid: crypto.randomUUID(),
-      articles,
-      fetchImage: async (url) => {
-        const r = await fetch(url, { credentials: 'omit' });
-        return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
-      },
-    });
-    const a = Object.assign(document.createElement('a'), {
-      href: URL.createObjectURL(new Blob([bytes], { type: 'application/epub+zip' })),
-      download: `x-articles-${date}.epub`,
-    });
-    a.click();
-    log(`Downloaded x-articles-${date}.epub (${articles.length} articles, ${(bytes.length / 1e6).toFixed(1)} MB).`);
-    log('Now upload it at amazon.com/sendtokindle or with the Send to Kindle app.');
-
-    const done = await getDone();
-    for (const id of okIds) done[id] = date;
-    await chrome.storage.local.set({ done });
-    found = found.filter((f) => !okIds.includes(f.id));
-    for (const cb of $('list').querySelectorAll('input')) if (okIds.includes(cb.value)) cb.parentElement.className = 'done', cb.disabled = true, cb.checked = false;
+    log(ok ? `Done: ${ok} EPUB file(s). Upload them at amazon.com/sendtokindle or with the Send to Kindle app.` : 'No articles extracted. Nothing downloaded.');
     showHistory();
   } finally {
     $('scan').disabled = false;
