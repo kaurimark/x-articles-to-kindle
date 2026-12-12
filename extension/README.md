@@ -13,7 +13,7 @@ Firefox: open `about:debugging` → This Firefox → Load Temporary Add-on → p
 ## Daily use
 1. Phone: bookmark any X Article you want to read.
 2. Desktop: click the extension icon → **Open daily batch**.
-3. Click **1. Find new articles**. It opens your bookmarks and scrolls. Do not touch that tab.
+3. Click **1. Find new articles**. It opens your bookmarks (X now shows them under History → Bookmarks) and scrolls. Do not touch that tab.
 4. Untick any you do not want. Click **2. Make EPUB**. It opens each article for a few seconds, one at a time.
 5. A file `x-articles-YYYY-MM-DD.epub` downloads. Drag it to https://www.amazon.com/sendtokindle (or the Send to Kindle app).
 
@@ -24,4 +24,4 @@ Articles that went into an EPUB are remembered and skipped next time. Failed one
 - Uses your normal browser session. No server. Nothing leaves your computer except normal x.com page loads.
 
 ## If it breaks
-X changes its page often. All page selectors are at the top of `page-scripts.js`.
+X changes its page often. All page details (selectors) are in `page-scripts.js`. Last checked against live X: 2026-12-12.

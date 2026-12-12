@@ -143,7 +143,7 @@ pre{white-space:pre-wrap;font-size:.85em}`;
 
     const chapters = [];
     for (let i = 0; i < articles.length; i++) {
-      const a = articles[i];
+      const a = { ...articles[i], title: (articles[i].title || '').trim() || 'Untitled' };
       let blocks = a.blocks;
       if (a.cover) blocks = [['img', { src: a.cover, alt: '' }, []], ...blocks];
       blocks = normalize(await swapImages(blocks), 'root');
