@@ -110,8 +110,13 @@ $('search').oninput = render;
 $('format').onchange = controls;
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  // Earlier Firefox versions supply the sender URL without an origin.
+  let origin = sender.origin;
+  if (origin === undefined) {
+    try { origin = new URL(sender.url).origin; } catch { return; }
+  }
   if (!token || message?.token !== token || sender.id !== chrome.runtime.id ||
-      sender.origin !== 'https://x.com' || sender.frameId !== 0 ||
+      origin !== 'https://x.com' || sender.frameId !== 0 ||
       !Array.isArray(message.items) || !Number.isSafeInteger(message.scanned)) return;
   const {items, scanned} = message;
   for (const a of items) {
