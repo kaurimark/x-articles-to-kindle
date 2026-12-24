@@ -2,14 +2,17 @@
 // Each function must be self-contained: no outside variables.
 // If X changes its page, fix the selectors here first.
 
-// Runs on x.com/i/bookmarks. Scrolls slowly and collects article links.
-// Stops at `stopAfterDone` already-sent items in a row, at the end of the list, or at `maxRounds`.
-async function pageScanBookmarks(doneIds, maxRounds, stopAfterDone) {
-  const done = new Set(doneIds);
+// Runs on x.com/i/bookmarks. Stream batches before virtualized posts disappear.
+async function pageScanBookmarks(token) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const POSTS = 'main article';
-  const found = new Map(); // id -> {id, url, title} (null = already sent)
-  let doneStreak = 0, stale = 0;
+  const posts = new Set(), articles = new Set();
+  let items = [];
+  const report = async () => {
+    const reply = await chrome.runtime.sendMessage({ token, items, scanned: posts.size });
+    if (typeof reply?.stop !== 'boolean') throw new Error('Bookmark scan was not acknowledged.');
+    items = [];
+    return reply.stop;
+  };
 
   // An article card is a link inside a post whose first line is the label "Article".
   const articleCard = (post) => {
@@ -24,33 +27,67 @@ async function pageScanBookmarks(doneIds, maxRounds, stopAfterDone) {
     return post.querySelector('a[href*="/article/"]'); // older layout
   };
 
-  for (let i = 0; i < 40 && !document.querySelector(POSTS); i++) await sleep(500);
-  if (!document.querySelector(POSTS)) {
-    return { error: location.pathname.startsWith('/i/') ? 'No bookmarks found (or page did not load).' : 'Not logged in to X in this browser.' };
-  }
+  const statusId = (a) => a?.getAttribute('href')?.match(/\/status\/(\d+)(?:[?#]|\/?$)/)?.[1];
+  const collect = (post) => {
+    const links = [...post.querySelectorAll('a[href*="/status/"]')];
+    const permalink = post.querySelector('a[href*="/status/"] time')?.closest('a') || links.find(statusId);
+    const postId = statusId(permalink);
+    if (postId) posts.add(postId);
 
-  for (let round = 0; round < maxRounds; round++) {
-    const before = found.size;
-    for (const post of document.querySelectorAll(POSTS)) {
-      const card = articleCard(post);
-      if (!card) continue;
-      const statusA = [card, ...post.querySelectorAll('a[href*="/status/"]')].find((a) => /\/status\/\d+$/.test(a.getAttribute('href')));
-      if (!statusA) continue;
-      const id = statusA.getAttribute('href').match(/\/status\/(\d+)/)[1];
-      if (found.has(id)) continue;
-      if (done.has(id)) { doneStreak++; found.set(id, null); continue; }
-      doneStreak = 0;
-      const lines = card.innerText.trim().split('\n').map((l) => l.trim()).filter((l) => l && l !== 'Article');
-      const url = new URL(statusA.getAttribute('href'), location.origin).href; // status page shows the full article
-      found.set(id, { id, url, title: (lines[0] || url).slice(0, 140) });
+    // Recheck overlapping posts in case a card rendered late.
+    const card = articleCard(post);
+    if (!card) return;
+    const statusA = statusId(card) ? card : permalink;
+    const id = statusId(statusA);
+    if (!id || articles.has(id)) return;
+    articles.add(id);
+    const lines = card.innerText.trim().split('\n').map((l) => l.trim()).filter((l) => l && l !== 'Article');
+    const url = new URL(statusA.getAttribute('href'), location.origin).href;
+    items.push({ id, url, title: (lines[0] || url).slice(0, 140) });
+  };
+
+  try {
+    let lastY = 0, lastHeight = 0, quiet = 0, stalled = 0;
+    for (let round = 1; ; round++) {
+      const before = posts.size + articles.size;
+      const visible = document.querySelectorAll('main article');
+      for (const post of visible) collect(post);
+
+      const height = document.documentElement.scrollHeight;
+      const y = window.scrollY;
+      const bottom = y + window.innerHeight >= height - 2;
+      const loading = document.querySelector('main [role="progressbar"], main [aria-busy="true"]');
+      const failed = document.querySelector('main [data-testid="error-detail"], main [data-testid="retry"]');
+      const changed = posts.size + articles.size !== before;
+      quiet = bottom && !loading && visible.length && posts.size && !changed &&
+        y === lastY && height === lastHeight ? quiet + 1 : 0;
+      stalled = changed || (visible.length && y > lastY) ? 0 : stalled + 1;
+      lastY = y;
+      lastHeight = height;
+
+      // Allow delayed pagination at a stationary bottom. A stuck spinner,
+      // missing timeline or blocked scroll must never signal completion.
+      let error;
+      if (!location.pathname.startsWith('/i/')) error = 'Not logged in to X in this browser.';
+      else if (failed) error = 'X could not load bookmarks.';
+      else if (stalled >= 30) error = posts.size ? 'Bookmark scan stalled before completion.' : 'No bookmarks found (or page did not load).';
+      const finished = quiet >= 12;
+      if (round % 3 === 0 || error || finished) {
+        if (await report()) return { scanned: posts.size, stopped: true };
+        if (error) return { scanned: posts.size, error };
+        if (finished) return { scanned: posts.size };
+      }
+      // X keeps several screens in the DOM. Advance to an already inspected
+      // row and leave two overlapping posts for late-loading cards.
+      const anchor = visible[visible.length - 2];
+      const step = anchor?.getBoundingClientRect?.().top - 100;
+      const moving = visible.length && !bottom;
+      if (moving) window.scrollBy(0, Math.max(window.innerHeight * 0.65, step || 0));
+      await sleep(moving && changed ? 450 : 1000);
     }
-    if (doneStreak >= stopAfterDone) break;
-    stale = found.size === before ? stale + 1 : 0;
-    if (stale >= 3) break;
-    window.scrollBy(0, window.innerHeight * 0.9);
-    await sleep(1500 + Math.random() * 1000);
+  } catch (err) {
+    return { scanned: posts.size, error: err?.message || String(err) };
   }
-  return { items: [...found.values()].filter(Boolean) };
 }
 
 // Runs on one article page. Returns {title, author, cover, blocks} or {error}.
@@ -74,7 +111,7 @@ async function pageExtractArticle() {
   if (!body) return { error: 'Article text not found on page.' };
 
   // Scroll through once so lazy images load.
-  for (let y = 0; y < document.body.scrollHeight; y += window.innerHeight) {
+  for (let y = 0; y < body.getBoundingClientRect().bottom + window.scrollY; y += window.innerHeight) {
     window.scrollTo(0, y);
     await sleep(400);
   }
