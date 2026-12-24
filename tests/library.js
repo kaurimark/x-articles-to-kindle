@@ -15,7 +15,7 @@ async function open() {
     scripting:{executeScript:async ({args})=>{
       if (!args.length) return [{result:{title:'Sample',url:'https://x.com/x/status/3',blocks:['Body']}}];
       const items = ['1','2','3'].map(id=>({id,title:'Title '+id,url:'https://x.com/u/status/'+id}));
-      const reply = await new Promise(resolve=>receive({token:args[0],items,scanned:2010},{id:'test'},resolve));
+      const reply = await new Promise(resolve=>receive({token:args[0],items,scanned:2010},{id:'test',origin:'https://x.com',frameId:0},resolve));
       assert.equal(reply.stop,false);
       return [{result:{scanned:2010}}];
     }},

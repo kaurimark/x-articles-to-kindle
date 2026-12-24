@@ -51,7 +51,7 @@ const EPUB = (() => {
 
   // ---- XHTML from the JSON tree ----
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u202A-\u202E\u2066-\u2069]/g, '');
   const BLOCKS = new Set(['p', 'h2', 'h3', 'h4', 'ul', 'ol', 'li', 'blockquote', 'pre', 'hr', 'img']);
   const VOID = new Set(['br', 'hr', 'img']);
 
@@ -86,6 +86,12 @@ const EPUB = (() => {
     return nodes.map((n) => {
       if (typeof n === 'string') return esc(n);
       const [tag, attrs, kids] = n;
+      if (tag === 'a') {
+        try {
+          const url = new URL(attrs.href);
+          if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return render(kids);
+        } catch { return render(kids); }
+      }
       const a = Object.entries(attrs).map(([k, v]) => ` ${k}="${esc(v)}"`).join('');
       if (VOID.has(tag)) return `<${tag}${a}/>`;
       const inner = render(kids);
@@ -215,7 +221,7 @@ ${each((c,i) => `<itemref idref="text${i}"/>`)}
 
   // Safe file name from an article title.
   function fileName(title) {
-    const base = (title || 'Untitled').replace(/[\\/:*?"<>|\u0000-\u001F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).trim();
+    const base = (title || 'Untitled').replace(/[\\/:*?"<>|\u0000-\u001F\u202A-\u202E\u2066-\u2069]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).trim();
     return (base || 'Untitled') + '.epub';
   }
 

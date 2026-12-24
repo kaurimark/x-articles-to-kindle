@@ -55,3 +55,8 @@ p{margin:8px 0 24px}
 #tools{padding-inline:0}
 .row:last-child{border-bottom:0}
 .row a{text-align:right;padding-right:2px}
+.popup{width:220px;padding:0 18px 18px;box-sizing:content-box}
+#open{width:100%;background:#181818;color:white}
+aside{display:flex;justify-content:space-between;align-items:baseline;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--grey);margin-top:24px}
+aside details{margin:0;max-width:510px}
+aside p{margin:12px 0}

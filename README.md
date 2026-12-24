@@ -1,5 +1,7 @@
 # X Articles to Kindle
 
+**Account risk.** [X rules](https://help.x.com/en/rules-and-policies/x-automation) prohibit scripting its website and warn of suspension. This version uses website automation. Store publication is on hold.
+
 Turn articles in your X bookmarks into illustrated EPUBs. Keep them together with a table of contents or make one file per article.
 
 ## Install
@@ -24,3 +26,9 @@ Each scan starts from the top. It keeps earlier results and checks all rendered 
 ## Tests
 
 Use Node 22 or later. Run `node --test tests/*.test.js`. For the extraction fixture run `cd tests && npm install --no-save jsdom && node library.js && node test.js` and inspect the generated EPUB.
+
+## Privacy and support
+
+This project is free. [Buy me a coffee](https://buymeacoffee.com/kaurimarkkanen) if you like.
+
+[Privacy policy](PRIVACY.md) · [Security review](SECURITY.md) · [Store release assessment](store/README.md)
