@@ -27,3 +27,10 @@ test('a collection contains ordered chapters and separate embedded images', asyn
 test('unavailable images leave an article eligible for retry', async () => {
   await assert.rejects(EPUB.chapter({article,strict:true,fetchImage:async()=>null}),/Image unavailable/);
 });
+test('keep link text and only export HTTP and HTTPS URLs without credentials', () => {
+  const link = href => EPUB.render([['a',{href},['Read']]]);
+  assert.equal(link('file:///example'),'Read');
+  assert.equal(link('invalid'),'Read');
+  assert.equal(link('https://example.org/article'),'<a href="https://example.org/article">Read</a>');
+  assert.equal(EPUB.fileName('Title\u202e book'),'Title book.epub');
+});

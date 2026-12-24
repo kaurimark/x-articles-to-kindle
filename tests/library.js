@@ -15,7 +15,11 @@ async function open() {
     scripting:{executeScript:async ({args})=>{
       if (!args.length) return [{result:{title:'Sample',url:'https://x.com/x/status/3',blocks:['Body']}}];
       const items = ['1','2','3'].map(id=>({id,title:'Title '+id,url:'https://x.com/u/status/'+id}));
-      const reply = await new Promise(resolve=>receive({token:args[0],items,scanned:2010},{id:'test'},resolve));
+      const message = {token:args[0],items,scanned:2010};
+      const sender = {id:'test',url:'https://x.com/i/bookmarks',frameId:0};
+      assert.equal(receive(message,{...sender,origin:'https://example.org'},assert.fail),undefined);
+      assert.equal(receive(message,{...sender,url:'https://example.org'},assert.fail),undefined);
+      const reply = await new Promise(resolve=>receive(message,sender,resolve));
       assert.equal(reply.stop,false);
       return [{result:{scanned:2010}}];
     }},

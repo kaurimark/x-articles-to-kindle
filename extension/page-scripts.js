@@ -103,7 +103,7 @@ async function pageExtractArticle() {
   for (let i = 0; i < 40 && !document.querySelector(SEL.body); i++) {
     if (i === 10) {
       const a = document.querySelector('main article a[href*="/article/"]');
-      if (a) a.click();
+      if (a && a.origin === 'https://x.com' && /^\/\w+\/article\/\d+\/?$/.test(a.pathname)) a.click();
     }
     await sleep(500);
   }
@@ -160,8 +160,13 @@ async function pageExtractArticle() {
     // Embedded post: keep its text as a quote, plus a link to it.
     if (el.getAttribute('role') === 'link' && el.dataset.href) {
       const lines = el.innerText.split('\n').map((l) => l.replace(/Show more$/, '').trim()).filter((l) => l && l !== 'Quote');
-      const href = new URL(el.dataset.href, location.origin).href;
-      return [['blockquote', {}, [...lines.map((l) => ['p', {}, [l]]), ['p', {}, [['a', { href }, ['View post on X']]]]]]];
+      let target;
+      try { target = new URL(el.dataset.href, location.origin); } catch { /* Keep quote text only. */ }
+      const paragraphs = lines.map(l => ['p', {}, [l]]);
+      if (!target || target.origin !== 'https://x.com' || target.username || target.password)
+        return [['blockquote', {}, paragraphs]];
+      const href = target.href;
+      return [['blockquote', {}, [...paragraphs, ['p', {}, [['a', { href }, ['View post on X']]]]]]];
     }
     // Video: keep the still image and a note.
     if (tag === 'VIDEO') {

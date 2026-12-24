@@ -29,6 +29,14 @@ async function backToApp() {
 }
 
 const store = chrome.storage.local;
+const validPost = (item) => {
+  try {
+    const url = new URL(item.url);
+    return url.origin === 'https://x.com' && !url.username && !url.password &&
+      /^\d{1,20}$/.test(item.id) && typeof item.title === 'string' &&
+      url.pathname.match(/^\/[A-Za-z0-9_]{1,15}\/status\/(\d+)\/?$/)?.[1] === item.id;
+  } catch { return false; }
+};
 let library = {}, done = {}, activity = [], historyView = false, busy = '', stop = false, token;
 const selected = new Set();
 const status = text => $('status').textContent = text;
@@ -49,6 +57,7 @@ function controls() {
   $('count').textContent = n < rows.length ? n + ' selected' : '';
   $('scan').textContent = busy ? (stop ? 'Stopping…' : 'Stop ' + busy) : 'Scan bookmarks';
   $('scan').disabled = stop;
+  $('clear').disabled = !!busy;
   $('scan').classList.toggle('primary', !rows.length);
   $('build').disabled = !n || !!busy;
   $('format').disabled = !!busy;
@@ -101,10 +110,17 @@ $('search').oninput = render;
 $('format').onchange = controls;
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (!token || message.token !== token || sender.id !== chrome.runtime.id) return;
+  // Earlier Firefox versions supply the sender URL without an origin.
+  let origin = sender.origin;
+  if (origin === undefined) {
+    try { origin = new URL(sender.url).origin; } catch { return; }
+  }
+  if (!token || message?.token !== token || sender.id !== chrome.runtime.id ||
+      origin !== 'https://x.com' || sender.frameId !== 0 ||
+      !Array.isArray(message.items) || !Number.isSafeInteger(message.scanned)) return;
   const {items, scanned} = message;
   for (const a of items) {
-    if (new URL(a.url).origin !== 'https://x.com' || !/^\d+$/.test(a.id)) continue;
+    if (!validPost(a)) continue;
     if (!library[a.id]) selected.add(a.id);
     library[a.id] = {...library[a.id], ...a};
   }
@@ -149,11 +165,20 @@ async function run(kind, action) {
 }
 $('scan').onclick = () => run('scan', scan);
 $('build').onclick = () => run('export', build);
+$('clear').onclick = async () => {
+  if (busy || !confirm('Clear the reading list, export history and activity for this browser profile? Downloaded books and X bookmarks will stay.')) return;
+  await store.remove(['library','done','activity','summary','incomplete','lastDownload']);
+  location.reload();
+};
 async function init() {
+  await store.setAccessLevel?.({accessLevel:'TRUSTED_CONTEXTS'});
   const data = await store.get(['library','done','activity','summary','incomplete','lastDownload']);
   if (data.lastDownload) showDelivery(data.lastDownload);
   ({library = {}, done = {}, activity = []} = data);
-  for (const id of Object.keys(done)) library[id] ||= {id, title:'Article ' + id, url:'https://x.com/i/status/' + id};
+  for (const [id,item] of Object.entries(library)) {
+    if (!validPost(item) || item.id !== id) delete library[id];
+  }
+  for (const id of Object.keys(done)) if (/^\d{1,20}$/.test(id)) library[id] ||= {id, title:'Article ' + id, url:'https://x.com/i/status/' + id};
   for (const id of Object.keys(library)) if (!done[id]) selected.add(id);
   $('activity').hidden = !activity.length;
   $('log').textContent = activity.join('\n');
@@ -176,14 +201,35 @@ async function saveBook(bytes, filename) {
 }
 
 async function fetchImage(url) {
-  if (new URL(url).origin !== 'https://pbs.twimg.com') return null;
+  const source = new URL(url);
+  if (source.origin !== 'https://pbs.twimg.com' || source.username || source.password ||
+      !/^\/(media|tweet_video_thumb|ext_tw_video_thumb|amplify_video_thumb)\//.test(source.pathname)) return null;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const response = await fetch(url, {credentials:'omit', signal:AbortSignal.timeout(20000)});
+      const response = await fetch(url, {credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', signal:AbortSignal.timeout(20000)});
       if (response.ok) {
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        if (bytes[0] === 255 && bytes[1] === 216) return bytes;
-        const bitmap = await createImageBitmap(new Blob([bytes]));
+        const type = response.headers.get('content-type')?.split(';')[0];
+        if (!['image/jpeg','image/webp','image/png'].includes(type)) return null;
+        const chunks = [];
+        let size = 0;
+        const reader = response.body.getReader();
+        while (true) {
+          const {value,done} = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > 8 * 1024 * 1024) { await reader.cancel(); return null; }
+          chunks.push(value);
+        }
+        const blob = new Blob(chunks,{type});
+        const bitmap = await createImageBitmap(blob);
+        if (bitmap.width * bitmap.height > 12000000 || bitmap.width > 8192 || bitmap.height > 8192) {
+          bitmap.close();
+          return null;
+        }
+        if (type === 'image/jpeg') {
+          bitmap.close();
+          return new Uint8Array(await blob.arrayBuffer());
+        }
         const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
         canvas.getContext('2d').drawImage(bitmap, 0, 0);
         bitmap.close();
@@ -239,6 +285,7 @@ async function build() {
     status('Preparing ' + (index + 1) + ' of ' + todo.length + ' · ' + item.title);
     let chapter;
     try {
+      if (!validPost(item)) throw Error('Invalid article link');
       const article = await runInTab(item.url, pageExtractArticle);
       if (!article?.blocks?.length) throw Error(article?.error || 'No article text');
       chapter = await EPUB.chapter({article,fetchImage,strict:true});

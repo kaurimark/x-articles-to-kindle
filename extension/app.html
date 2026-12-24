@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>X Articles to Kindle</title><link rel="stylesheet" href="style.css"></head>
+<title>X Articles to Kindle</title><link rel="stylesheet" href="style.css"><link rel="icon" href="icons/32.png"></head>
 <body>
-<header><svg width="26" height="28" viewBox="0 0 26 28" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M2 3v22M8 3v22M14 3v22M19 4l5 21"/></svg>X Articles to Kindle
+<header><img src="icons/64.png" width="32" height="32" alt="">X Articles to Kindle
 <a href="https://www.amazon.com/sendtokindle" target="_blank" rel="noopener">Send to Kindle ↗</a></header>
 <main>
 <section class="top"><h1>Reading list</h1><button id="scan">Scan bookmarks</button></section>
@@ -14,6 +14,10 @@
 <section id="tools"><label><input id="all" type="checkbox">Select all</label><span id="count"></span></section>
 <div id="list"></div>
 <details id="activity"><summary>Activity</summary><div id="log"></div></details>
+<aside><details><summary>Privacy &amp; storage</summary>
+<p>X prohibits website automation and may suspend accounts. This list and your export activity stay in this browser profile, even if you switch X accounts. Use a separate profile for each person. Scanning opens X and reads bookmarks. Exporting loads articles and images from X. You choose what to upload to Amazon.</p>
+<button id="clear">Clear local history and reading list</button></details>
+<a href="https://buymeacoffee.com/kaurimarkkanen" target="_blank" rel="noopener noreferrer">Buy me a coffee ↗</a></aside>
 </main>
 <footer><div><fieldset id="format" aria-label="Book format"><label><input type="radio" name="format" value="collection" checked><span>One book</span></label><label><input type="radio" name="format" value="single"><span>Separate files</span></label></fieldset>
 <button id="build">Make EPUB</button></div></footer>
