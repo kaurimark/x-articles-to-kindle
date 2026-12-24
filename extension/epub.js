@@ -1,4 +1,4 @@
-// Minimal EPUB 3 builder (one article per book) with a no-compression ZIP writer. No dependencies.
+// Minimal EPUB 3 builder (one or more chapters) with a no-compression ZIP writer. No dependencies.
 // Works in the browser and in Node (for tests).
 
 const EPUB = (() => {
@@ -111,9 +111,8 @@ img{max-width:100%}
 blockquote{margin:1em 1.5em;font-style:italic}
 pre{white-space:pre-wrap;font-size:.85em}`;
 
-  // One article -> one EPUB.
-  // article: {title, author, url, cover, blocks}; fetchImage(url) -> Promise<Uint8Array|null>
-  async function build({ article, date, fetchImage, uuid }) {
+  async function chapter({article, fetchImage, strict = false}) {
+    const key = crypto.randomUUID();
     const title = (article.title || '').trim() || 'Untitled';
     const images = []; // {href, data}
     const imgMap = new Map();
@@ -121,7 +120,8 @@ pre{white-space:pre-wrap;font-size:.85em}`;
       if (imgMap.has(url)) return imgMap.get(url);
       let data = null;
       try { data = await fetchImage(url); } catch { data = null; }
-      const href = data ? `img/i${images.length + 1}.jpg` : null;
+      if (strict && !data?.length) throw Error("Image unavailable. Retry this article.");
+      const href = data ? `img/${key}-i${images.length + 1}.jpg` : null;
       if (data) images.push({ href, data });
       imgMap.set(url, href);
       return href;
@@ -147,16 +147,31 @@ pre{white-space:pre-wrap;font-size:.85em}`;
     const by = `<p class="by">${esc(article.author)} · <a href="${esc(article.url)}">${esc(article.url)}</a></p>`;
     const text = page(title, `<h1>${esc(title)}</h1>\n${by}\n${render(blocks)}`);
 
+    const data = enc.encode(text);
+    return { title, author: article.author, url: article.url, data, images,
+      size: images.reduce((n, image) => n + image.data.length, data.length) };
+  }
+
+  async function build(options) {
+    return book({...options, chapters: [await chapter(options)]});
+  }
+
+  function book({chapters, title, date, uuid}) {
+    const article = chapters[0];
+    title ||= article.title;
+    const images = chapters.flatMap(c => c.images);
+    const each = fn => chapters.map(fn).join('\n');
+
     // EPUB 3 needs a nav file; it is kept out of the reading order.
     const nav = `<?xml version="1.0" encoding="utf-8"?>
 <!DOCTYPE html>
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" xml:lang="en" lang="en">
 <head><meta charset="utf-8"/><title>Contents</title></head>
-<body><nav epub:type="toc" id="toc"><ol><li><a href="text.xhtml">${esc(title)}</a></li></ol></nav></body></html>`;
+<body><nav epub:type="toc" id="toc"><ol>${each((c,i) => `<li><a href="text${i}.xhtml">${esc(c.title)}</a></li>`)}</ol></nav></body></html>`;
     const ncx = `<?xml version="1.0" encoding="utf-8"?>
 <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><head><meta name="dtb:uid" content="urn:uuid:${uuid}"/></head>
 <docTitle><text>${esc(title)}</text></docTitle><navMap>
-<navPoint id="n1" playOrder="1"><navLabel><text>${esc(title)}</text></navLabel><content src="text.xhtml"/></navPoint>
+${each((c,i) => `<navPoint id="n${i+1}" playOrder="${i+1}"><navLabel><text>${esc(c.title)}</text></navLabel><content src="text${i}.xhtml"/></navPoint>`)}
 </navMap></ncx>`;
     const opf = `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid" xml:lang="en">
@@ -164,20 +179,20 @@ pre{white-space:pre-wrap;font-size:.85em}`;
 <dc:identifier id="uid">urn:uuid:${uuid}</dc:identifier>
 <dc:title>${esc(title)}</dc:title>
 <dc:language>en</dc:language>
-<dc:creator>${esc(article.author || 'X')}</dc:creator>
+<dc:creator>${esc(chapters.length === 1 ? article.author || 'X' : 'X Articles')}</dc:creator>
 <dc:date>${date}</dc:date>
-<dc:source>${esc(article.url)}</dc:source>
+${each(c => `<dc:source>${esc(c.url)}</dc:source>`)}
 <meta property="dcterms:modified">${new Date().toISOString().replace(/\.\d+Z$/, 'Z')}</meta>
 </metadata>
 <manifest>
 <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
 <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
 <item id="css" href="style.css" media-type="text/css"/>
-<item id="text" href="text.xhtml" media-type="application/xhtml+xml"/>
+${each((c,i) => `<item id="text${i}" href="text${i}.xhtml" media-type="application/xhtml+xml"/>`)}
 ${images.map((im, i) => `<item id="im${i + 1}" href="${im.href}" media-type="image/jpeg"/>`).join('\n')}
 </manifest>
 <spine toc="ncx">
-<itemref idref="text"/>
+${each((c,i) => `<itemref idref="text${i}"/>`)}
 </spine>
 </package>`;
 
@@ -193,7 +208,7 @@ ${images.map((im, i) => `<item id="im${i + 1}" href="${im.href}" media-type="ima
       { name: 'OEBPS/nav.xhtml', data: enc.encode(nav) },
       { name: 'OEBPS/toc.ncx', data: enc.encode(ncx) },
       { name: 'OEBPS/style.css', data: enc.encode(CSS) },
-      { name: 'OEBPS/text.xhtml', data: enc.encode(text) },
+      ...chapters.map((c,i) => ({ name: `OEBPS/text${i}.xhtml`, data: c.data })),
       ...images.map((im) => ({ name: `OEBPS/${im.href}`, data: im.data })),
     ]);
   }
@@ -204,7 +219,7 @@ ${images.map((im, i) => `<item id="im${i + 1}" href="${im.href}" media-type="ima
     return (base || 'Untitled') + '.epub';
   }
 
-  return { build, fileName, normalize, render, zip, crc32 };
+  return { chapter, book, build, fileName, normalize, render, zip, crc32 };
 })();
 
 if (typeof module !== 'undefined') module.exports = EPUB;
